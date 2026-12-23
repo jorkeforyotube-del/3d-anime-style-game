@@ -192,7 +192,63 @@ const NOISE=/^(스킬 표 표시|간편 설명|상세 설명|초기화|from|to|�
 const EID=/^(?:(?:E|성혼\s*|제)\s*[1-6](?:\s*(?:성혼|단계))?|[1-6]\s*(?:돌|성혼|단계))$/i;
 const isNum=t=>/^[\d\s.,%+\-~/>→x×]+$/.test(t);
 const isDesc=t=>t.length>=40||(t.length>=12&&/다(?:[.)]?$|[.,(]\s*\S)/.test(t))||(t.length>=9&&/[^ ].*:$/.test(t))||/레벨\s*\+\s*\d/.test(t);
+// Gachabase 캐릭터 페이지 전용. 영어 라벨(Energy Gen 등), 01~06 성혼, Requirement로 끝나는 추가 능력을 기준으로 나눈다.
+const isGacha=raw=>/^(Energy Gen|Break \(In-Game\)|Requirement)$/m.test(raw.replace(/[ \t\r]+$/gm,''));
+function organizeGacha(raw){
+  const A=raw.replace(/\{NICKNAME\}/g,'개척자').split('\n').map(t=>t.replace(/[\u200b\u00a0\r]/g,' ').trim());
+  const lvl=t=>/^Lv\.\s*\d+\/\d+$/.test(t||''),nextOf=i=>{while(++i<A.length&&!A[i]);return i};
+  let i=A.findIndex(lvl),name='캐릭터 이름';
+  for(let k=i-1;k>=0;k--)if(A[k]){name=A[k];break}
+  if(i<0){i=0;name=A.find(t=>t&&!/^(skip to content|document:)$/i.test(t))||name}
+  const LAB=/^(Energy Gen|Break \(In-Game\)|Skill Points|Energy Cost|Max Energy|Requirement|Taunt)$/;
+  const isTag=t=>/^\[[^\[\]]+\]$/.test(t||''),isEid=t=>/^0[1-6]$/.test(t);
+  const isEnd=k=>/^(Materials Required|Recommended .+|Skill Upgrade Priority|In-Game Assets|Description)$/.test(A[k])||/ Level$/.test(A[k])&&lvl(A[nextOf(k)]);
+  const starts=k=>TYPES.includes(A[k])||isEid(A[k])||LAB.test(A[k])||isTag(A[nextOf(k)])||isEnd(k);
+  // 빈 줄 사이에 홀로 있는 짧은 줄은 다음 항목의 이름
+  const alone=k=>k>0&&!A[k-1]&&!A[k+1]&&A[k].length<40;
+  const ST={'기초 HP':'HP','기초 공격력':'공격력','기초 방어력':'방어력','속도':'속도','Taunt':'도발','도발':'도발','Energy Cost':'에너지'},stats=[],bonus=[],secs=new Map();
+  const add=(t,o)=>{if(!secs.has(t))secs.set(t,[]);secs.get(t).push(o);return o};
+  for(;i<A.length&&!TYPES.includes(A[i]);i++){const k=ST[A[i]],n=nextOf(i);if(k&&/^[\d.,]+$/.test(A[n]||'')){stats.push(`${k} ${Number(A[n].replace(/,/g,'')).toLocaleString()}`);i=n}}
+  let type='',sec='스킬',lv='',last=null,buf=[];
+  const read=k=>{const t=[];for(;k<A.length&&!starts(k)&&!(t.length&&alone(k));k++)if(A[k])t.push(A[k]);return [t.join('\n'),k-1]};
+  for(;i<A.length&&!isEnd(i);i++){
+    const t=A[i];if(!t)continue;
+    const n=nextOf(i),v=A[n]||'';
+    if(TYPES.includes(t)){type=t;sec=/^기억 정령/.test(t)?'기억 정령':'스킬';lv='';buf=[];last=null;continue}
+    const m=t.match(/^Lv\.\s*(\d+)$/);if(m){lv=m[1];continue}
+    if(isEid(t)){const [text,e]=read(nextOf(n)),nm=v;i=e;last=null;buf=[];if(text)add('성혼',{pre:+t+'돌',name:nm,meta:[],text});continue}
+    if(LAB.test(t)){
+      if(t==='Requirement'){if(buf.length>1)add('추가 능력',{pre:'',name:buf[0],meta:[],text:buf.slice(1).join('\n')});buf=[];last=null}
+      else if(last&&!/^[+-]?0$/.test(v)){
+        if(t==='Energy Gen')last.meta[2]='에너지 '+v;
+        if(t==='Skill Points')last.meta[3]='SP '+v;
+        if(t==='Break (In-Game)')last.meta[4]='강인도 피해 '+v.replace(/([\d.]+)\s*\(([^)]+)\)\s*/g,(_,x,w)=>`${({'Single Target':'단일',AoE:'범위',Blast:'확산',Bounce:'바운스'})[w]||w} ${x}·`).replace(/·$/,'');
+      }
+      i=n;continue;
+    }
+    const inc=t.match(/^(.+?) increases by ([\d.,]+%?)$/);
+    if(inc){bonus.push(inc[1]+' '+inc[2]);buf=[];continue}
+    if(isTag(v)){const [text,e]=read(nextOf(n));i=e;buf=[];if(text)last=add(sec,{pre:type,name:t,meta:[lv&&'Lv.'+lv,v.slice(1,-1)],text});continue}
+    buf.push(t);
+  }
+  // 복사한 글에는 등급·속성·운명의 길이 없어서 nanoka 목록에서 채우고, 없으면 속성만 본문으로 추정한다
+  const id=Object.keys(chars||{}).find(x=>nameOf(x)===name),c=id&&chars[id];
+  const hits=Object.values(ELEM).map(e=>[raw.split(e[0]+' 속성 피해').length-1,e[0]]).sort((a,b)=>b[0]-a[0])[0];
+  const head=c?[c.rank.slice(-1)+'성',ELEM[c.damageType]?.[0],PATH[c.baseType]]:[hits[0]?hits[1]:''];
+  const md=mdOut([name,...head],stats.join(' / '),bonus.join(' / '),secs,'Gachabase');
+  return {...md,note:c?'':' 이 캐릭터는 아직 nanoka에 없어서 등급과 운명의 길을 채우지 못했어요. 정리본 첫 줄에 직접 넣어 주세요.'};
+}
+function mdOut(head,st,bonus,secs,src){
+  const out=[`# ${head.filter(Boolean).join(' | ')}`],safe=t=>String(t).replace(/\|/g,'｜');
+  if(st||bonus)out.push('','## 스탯');
+  if(st)out.push('### 기초 스탯'+(src==='Gachabase'?' (Lv.80)':''),st);
+  if(bonus)out.push('### 행적 보너스 합계',bonus);
+  for(const t of ['스킬','기억 정령','추가 능력','성혼'])if(secs.has(t)){out.push('','## '+t);for(const i of secs.get(t)){const meta=[].concat(i.meta).filter(Boolean).join(' · ');out.push(`### ${i.pre||meta?[i.pre,safe(i.name),meta].filter((x,n)=>n<2||x).join(' | '):safe(i.name)}`,i.text,'')}}
+  out.push('@ 출처 '+src);
+  return {md:out.join('\n').replace(/\n{3,}/g,'\n\n'),count:[...secs.values()].reduce((a,b)=>a+b.length,0)};
+}
 function organize(raw){
+  if(isGacha(raw))return organizeGacha(raw);
   const L=raw.replace(/\r/g,'').split('\n').map(t=>t.replace(/[\u200b\u00a0]/g,' ').trim()).filter(Boolean);
   const elems=Object.values(ELEM).map(e=>e[0]),paths=Object.values(PATH),tags=new Set(Object.values(TAG));
   const firstOf=a=>L.find(t=>a.includes(t))||'';
@@ -243,12 +299,7 @@ function organize(raw){
     names.push(t);
   }
   const st=Object.entries(stats).map(([k,v])=>k+' '+v).join(' / ');
-  const src=/nanoka/i.test(raw)?'nanoka':'Gachabase';
-  const out=[`# ${[name,rar&&rar+'성',firstOf(elems),firstOf(paths),camp].filter(Boolean).join(' | ')}`];
-  if(st)out.push('','## 스탯','### 기초 스탯',st);
-  for(const t of ['스킬','기억 정령','추가 능력','성혼'])if(secs.has(t)){out.push('','## '+t);for(const i of secs.get(t))out.push(`### ${i.pre||i.meta?[i.pre,i.name,i.meta].join(' | ').replace(/ \| $/,''):i.name}`,i.text,'')}
-  out.push('@ 출처 '+src);
-  return {md:out.join('\n').replace(/\n{3,}/g,'\n\n'),count:[...secs.values()].reduce((a,b)=>a+b.length,0)};
+  return mdOut([name,rar&&rar+'성',firstOf(elems),firstOf(paths),camp],st,'',secs,/nanoka/i.test(raw)?'nanoka':'Gachabase');
 }
 function parseMd(md){
   const head={name:'캐릭터 이름',tags:[],foot:''},secs=[];let s=null,c=null;
@@ -274,7 +325,7 @@ function pasteView(){
     if(has){const {head,secs}=parseMd(md.value),el=Object.values(ELEM).find(e=>head.tags.includes(e[0]));html=postHTML(head,secs,el?.[1]||'#8fb8d8')}else html='';
     $('tpl').innerHTML=html;for(const b of ['pHtml','pRich','pText'])$(b).disabled=!has};
   $('raw').oninput=()=>{const v=$('raw').value;if(!v.trim())return;const o=organize(v);md.value=o.md;
-    $('pmsg').textContent=o.count?`스킬·추가 능력·성혼 ${o.count}개를 찾았어요. 빠지거나 잘못 나뉜 곳은 아래 정리본에서 고쳐 주세요.`:'스킬을 찾지 못했어요. 페이지가 한국어인지 확인하거나 아래 정리본에 직접 써 주세요.';draw()};
+    $('pmsg').textContent=o.count?`스킬·추가 능력·성혼 ${o.count}개를 찾았어요. 빠지거나 잘못 나뉜 곳은 아래 정리본에서 고쳐 주세요.${o.note||''}`:'스킬을 찾지 못했어요. 페이지가 한국어인지 확인하거나 아래 정리본에 직접 써 주세요.';draw()};
   md.oninput=draw;
   $('pHtml').onclick=e=>copyText(e.target,html);
   $('pRich').onclick=e=>copyText(e.target,md.value,html);
