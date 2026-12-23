@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>3D anime style game</title>
+<style>
+:root{color-scheme:dark;--bg:#14161c;--panel:#1c1f28;--line:#2e3340;--text:#e9ebf0;--dim:#9aa1b1;--el:#8fb8d8;--num:#f0b35c;--add:#7fd6a0;--addbg:#1d3a2a;--del:#f09a9a;--delbg:#432326}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 "Pretendard","Malgun Gothic",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button,select,input{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px}
+a.btn{color:inherit;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px}a.btn:hover{border-color:var(--dim)}
+button{cursor:pointer}button:hover{border-color:var(--dim)}
+:focus-visible{outline:2px solid var(--el);outline-offset:2px}
+a{color:var(--el)}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0}
+#status{color:var(--dim);font-size:13px;flex:1;min-width:180px}
+#banner{background:var(--addbg);color:var(--add);padding:10px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+[hidden]{display:none!important}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);padding:14px;height:calc(100vh - 60px);overflow:auto;position:sticky;top:0}
+aside input{width:100%;margin-bottom:10px}
+aside h2{font-size:12px;color:var(--dim);margin:14px 4px 6px;font-weight:600}
+.ch{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border-color:transparent;background:none;padding:5px 8px}
+.ch[aria-current=true]{background:var(--panel);border-color:var(--line)}
+.ch img{width:34px;height:34px;border-radius:50%;background:var(--panel)}
+.ch small{display:block;color:var(--dim);font-size:12px;line-height:1.3}
+main{padding:22px 28px 80px;max-width:1080px;min-width:0}
+.hero{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.hero img{width:84px;height:84px;border-radius:50%;background:var(--panel);border:2px solid var(--el)}
+.hero h2{font-size:28px;line-height:1.2;margin:0}
+.hero p{margin:4px 0 0;color:var(--dim)}
+.tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:18px 0 0}
+.tools label{color:var(--dim);font-size:14px}
+#tpl{margin-top:20px}
+textarea{width:100%;font:14px/1.6 inherit;font-family:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:8px;resize:vertical}
+button:disabled{opacity:.45;cursor:default}
+section{margin-top:30px}
+section>h3{font-size:18px;margin:0 0 4px;color:var(--el)}
+.item{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.item>img{width:44px;height:44px;object-fit:contain}
+.item.noicon{grid-template-columns:minmax(0,1fr)}
+.item h4{margin:0;font-size:15.5px}
+.item h4 span{color:var(--dim);font-weight:400;font-size:13px;margin-left:8px}
+.item p{margin:4px 0 0;white-space:pre-line}
+.tag{font-size:12px!important;border-radius:4px;padding:1px 7px;background:var(--addbg);color:var(--add)!important}
+b.n{color:var(--num);font-weight:600}
+ins{background:var(--addbg);color:var(--add);text-decoration:none;border-radius:3px}
+del{background:var(--delbg);color:var(--del);border-radius:3px}
+.note{color:var(--dim);font-size:14px}
+.err{color:var(--del)}
+details{margin-top:30px;color:var(--dim)}details p{margin:6px 0}
+@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;max-height:260px;border-right:0;border-bottom:1px solid var(--line)}main{padding:18px 16px 60px}}
+</style>
+</head>
+<body>
+<header><h1>3D anime style game</h1><div id="status" role="status">불러오는 중…</div>
+<a class="btn" href="https://hsr.gachabase.net/changelog/beta?lang=ko" target="_blank" rel="noreferrer">Gachabase 변경 내역</a>
+<button id="paste">붙여넣기 정리</button>
+<button id="scan">기존 캐릭터 변경 검사</button><button id="refresh">지금 확인</button></header>
+<div id="banner" role="status" hidden></div>
+<div class="layout"><aside><input id="q" type="search" placeholder="캐릭터 검색" aria-label="캐릭터 검색"><div id="list"></div></aside><main id="main"></main></div>
+<script>
+const S='https://static.nanoka.cc', A=S+'/assets/hsr/', POLL=5*60*1000;
+const $=id=>document.getElementById(id);
+const PATH={Warrior:'파멸',Rogue:'수렵',Mage:'지식',Shaman:'화합',Warlock:'공허',Knight:'보존',Priest:'풍요',Memory:'기억',Elation:'환락'};
+const ELEM={Ice:['얼음','#7cc4ec'],Fire:['화염','#f0745a'],Thunder:['번개','#c78bf0'],Wind:['바람','#6fd3a4'],Quantum:['양자','#9a90f5'],Imaginary:['허수','#ecd267'],Physical:['물리','#c3c7cf']};
+const PROP={CriticalChanceBase:'치명타 확률',CriticalDamageBase:'치명타 피해',AttackAddedRatio:'공격력%',AttackDelta:'공격력(고정)',HPAddedRatio:'HP%',HPDelta:'HP(고정)',DefenceAddedRatio:'방어력%',DefenceDelta:'방어력(고정)',SpeedDelta:'속도',SPRatioBase:'에너지 회복효율',HealRatioBase:'치유량 보너스',StatusProbabilityBase:'효과 명중',StatusResistanceBase:'효과 저항',BreakDamageAddedRatioBase:'격파 특수효과',...Object.fromEntries(Object.entries(ELEM).map(([k,v])=>[k+'AddedRatio',v[0]+' 속성 피해']))};
+const TAG={SingleAttack:'단일 공격',AoEAttack:'범위 공격',Blast:'확산',Bounce:'바운스',Enhance:'강화',Support:'서포트',Impair:'방해',Restore:'회복',Defence:'방어',Summon:'소환',MazeAttack:'비술 공격'};
+let man,chars,cur=null,cmp='',tplOn=false,sup=1,useEnh=true,token=0,lastCopy='';
+
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const cache=new Map();
+function getJ(url,fresh){
+  if(!fresh&&cache.has(url))return cache.get(url);
+  const p=fetch(url,fresh?{cache:'no-cache'}:{}).then(r=>{if(r.status===404)return null;if(!r.ok)throw Error('HTTP '+r.status);return r.json()});
+  if(!fresh){cache.set(url,p);p.catch(()=>cache.delete(url))}
+  return p;
+}
+const V=(v,p)=>getJ(`${S}/hsr/${encodeURIComponent(v)}/${p}.json`);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>String(+(+n).toFixed(2));
+// 게임 원문 템플릿 → 순수 텍스트 (수치 대입, 서식 태그 제거)
+function txt(s,params=[]){
+  return String(s??'').replace(/#\{[^}]*\}/g,'(연결된 스킬 설명은 nanoka에서 확인)')
+    .replace(/#(\d+)\[[^\]]*\]((?:<\/[^>]+>)*)(%?)/g,(m,i,_,pc)=>{const v=params[i-1];return v==null?'?'+pc:fmt(pc?v*100:v)+pc})
+    .replace(/\{RUBY_B#[^}]*\}|\{RUBY_E#\}/g,'').replace(/\{F#[^}]*\}/g,'').replace(/\{M#([^}]*)\}/g,'$1')
+    .replace(/\{NICKNAME\}/g,'개척자').replace(/<[^>]+>/g,'').replace(/\\n/g,'\n').trim();
+}
+const paint=s=>esc(s).replace(/(?<![\w#&.])\d[\d,.]*\d%?|(?<![\w#&.])\d%?/g,m=>`<b class="n">${m}</b>`);
+function diff(a,b){
+  const x=a.split(/(\s+)/),y=b.split(/(\s+)/),n=x.length,m=y.length,L=Array.from({length:n+1},()=>new Uint16Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=x[i]===y[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  let i=0,j=0,o='';
+  while(i<n||j<m){
+    if(i<n&&j<m&&x[i]===y[j]){o+=esc(x[i]);i++;j++}
+    else if(i<n&&(j>=m||L[i+1][j]>=L[i][j+1])){o+=`<del>${esc(x[i++])}</del>`}
+    else o+=`<ins>${esc(y[j++])}</ins>`;
+  }
+  return o;
+}
+const icon=(dir,f)=>f?A+dir+'/'+String(f).split('/').pop().replace(/\.png$/,'')+'.webp':'';
+const nameOf=id=>{const c=chars[id];if(!c)return '#'+id;const n=txt(c.ko||c.en);return +id>8000?`${n} (${PATH[c.baseType]})`:n};
+
+// 캐릭터 JSON → 섹션 목록. 화면, 버전 비교, 복사 모두 이 결과를 쓴다.
+function kit(c,enh){
+  const e=enh&&Object.values(c.enhanced||{})[0], k=e?{...c,skills:e.skills,ranks:e.ranks,skill_trees:e.skill_trees}:c;
+  const out=[],push=(title,items)=>items.length&&out.push({title,items:items.map(i=>({...i,id:title+'/'+i.id}))}); // 스킬·성혼 원본 ID가 겹쳐서 섹션으로 구분
+  const st=Object.values(c.stats).pop(), at=(b,a)=>Math.round(b+a*79).toLocaleString();
+  const sum={};
+  for(const p of Object.values(k.skill_trees||{}))for(const s of p['1']?.status_add_list||[])(sum[s.property_type]??={n:s.name,v:0}).v+=s.value;
+  push('스탯',[
+    {id:'base',name:'기초 스탯 (Lv.80)',text:`HP ${at(st.hp_base,st.hp_add)} / 공격력 ${at(st.attack_base,st.attack_add)} / 방어력 ${at(st.defence_base,st.defence_add)} / 속도 ${st.speed_base} / 도발 ${st.base_aggro} / 에너지 ${c.sp_need??'없음'}`},
+    {id:'trace',name:'행적 보너스 합계',text:Object.entries(sum).map(([t,s])=>`${s.n} ${/Delta$/.test(t)?fmt(s.v):fmt(s.v*100)+'%'}`).join(' / ')}]);
+  const ord=['Normal','BPSkill','Ultra',null,'ElationDamage','Assist','Maze'];
+  const sk=(o,mem)=>Object.entries(o||{}).filter(([,s])=>s.desc&&s.type!=='MazeNormal').map(([id,s])=>{
+    const ks=Object.keys(s.level||{}).map(Number),mx=Math.max(1,...ks),lv=mx>=15?10:mx>=9?6:mx;
+    const m=[s.type_name,TAG[s.tag]];
+    if(mx>=9)m.push('Lv.'+lv);
+    if(s.sp_base)m.push('에너지 '+s.sp_base);
+    if(s.bp_need>0)m.push('SP -'+s.bp_need); if(s.bp_add>0)m.push('SP +'+s.bp_add);
+    const [a=0,b=0,d=0]=s.show_stance_list||[];
+    const t=[a&&'단일 '+a/3,b&&'범위 '+b/3,d&&'확산 '+d/3].filter(Boolean).map(v=>v.replace(/[\d.]+$/,fmt)).join('·');
+    if(t)m.push('인성 '+t);
+    const o2=ord.indexOf(s.type??null);
+    return {id,o:o2<0?5:o2,name:txt(s.name),meta:m.filter(Boolean).join(' · '),icon:mem?'':undefined,type:s.type,group:s.type_name||'기타',lv:mx>=9?lv:0,
+      rows:[['유형',TAG[s.tag]],['에너지',s.sp_base],['전투 스킬 포인트',s.bp_need>0?'-'+s.bp_need:s.bp_add>0?'+'+s.bp_add:''],['강인도 피해',t]].filter(x=>x[1]),text:txt(s.desc,s.level?.[lv]?.param_list),extra:s.extra};
+  }).sort((a,b)=>a.o-b.o);
+  const icons={};
+  for(const p of Object.values(k.skill_trees||{}))for(const id of p['1']?.level_up_skill_id||[])icons[id]=p['1'].icon;
+  push('스킬',sk(k.skills).map(s=>({...s,icon:icon('skillicons',icons[s.id])})));
+  if(c.memosprite?.skills)push('기억 정령: '+txt(c.memosprite.name),sk(c.memosprite.skills,true));
+  push('추가 능력',Object.values(k.skill_trees||{}).map(p=>p['1']).filter(p=>p&&p.point_type===3&&p.point_desc).map(p=>({id:p.point_id,name:txt(p.point_name),icon:icon('skillicons',p.icon),text:txt(p.point_desc,p.param_list),extra:p.extra})));
+  push('성혼',Object.entries(k.ranks||{}).map(([n,r])=>({id:r.id,name:`E${n} ${txt(r.name)}`,icon:icon('skillicons',r.icon),text:txt(r.desc,r.param_list),extra:r.extra})));
+  push('기연 성혼',Object.values(c.ex_ranks||{}).map(r=>({id:r.id,name:txt(r.name),text:txt(r.desc,r.param_list),extra:r.extra})));
+  push('파티 보유 효과',Object.entries(c.unique||{}).map(([id,u])=>({id,name:txt(u.name),text:txt(u.desc,u.param),extra:u.extra})));
+  return out;
+}
+function lcItem(id,l,i,five){
+  const s=l.stats[l.stats.length-1],at=(b,a)=>Math.round(b+a*79).toLocaleString();
+  return {id:'lc'+id,name:txt(l.name),icon:A+`lightconemediumicon/${id}.webp`,
+    meta:[i===0?(five&&/^23/.test(id)?'추천 1순위 (전용 추정)':'추천 1순위'):i>0?`추천 ${i+1}순위`:'',PATH[l.base_type],`${l.rarity.slice(-1)}성`,`HP ${at(s.base_hp,s.base_hp_add)} / 공 ${at(s.base_attack,s.base_attack_add)} / 방 ${at(s.base_defence,s.base_defence_add)}`].filter(Boolean).join(' · '),
+    rows:[['HP',at(s.base_hp,s.base_hp_add)],['공격력',at(s.base_attack,s.base_attack_add)],['방어력',at(s.base_defence,s.base_defence_add)]],
+    text:`[${txt(l.refinements.name)}] ${txt(l.refinements.desc,l.refinements.level[sup]?.param_list)}`};
+}
+const setItem=(id,r,meta='')=>({id:'set'+id,name:txt(r.ko||r.en),meta,icon:icon('itemfigures',r.icon),
+  text:Object.entries(r.set).map(([n,s])=>`${n}세트: ${txt(s.ko||s.en,s.ParamList)||'효과 데이터 없음'}`).join('\n')});
+async function gear(ver,c){
+  const out=[],five=/5$/.test(c.rarity),r=c.relics;
+  const [ls,sets]=await Promise.all([Promise.all((c.lightcones||[]).map(id=>V(ver,'ko/lightcone/'+id))),V(ver,'relicset')]);
+  const li=ls.map((l,i)=>l&&lcItem(String(c.lightcones[i]),l,i,five)).filter(Boolean);
+  if(li.length)out.push({title:'추천 광추',lc:true,items:li});
+  if(r){
+    const p=a=>(a||[]).map(x=>PROP[x]||x).join(' > ');
+    out.push({title:'추천 유물 옵션',items:[['몸통',r.property_list3],['신발',r.property_list4],['차원 구체',r.property_list5],['연결 매듭',r.property_list6],['부옵션',r.sub_affix_property_list]].filter(x=>x[1]?.length).map(([n,a])=>({id:'opt'+n,name:n,text:p(a)}))});
+    const g=(ids,m)=>(ids||[]).filter(i=>sets?.[i]).map((i,n)=>setItem(i,sets[i],`${m} ${n+1}순위`));
+    out.push({title:'추천 유물 세트',items:[...g(r.set4_id_list,'터널 유물'),...g(r.set2_id_list,'차원 장신구')]});
+  }
+  return out;
+}
+// 게시판 HTML 편집기에 붙여넣는 글 양식. 게시판이 <style>을 지우므로 전부 인라인 스타일로 쓴다.
+// head={name,tags,foot}, secs=[{title,cards:[{pre,name,meta,text}]}]
+function postHTML(head0,secs,C){
+  const W='#F1F3F7',D='#9AA1B1',N='#F0B35C';
+  const div=(st,h)=>`<div style="${st}">${h}</div>`,span=(st,h)=>`<span style="${st}">${h}</span>`;
+  // [용어]는 속성색, 수치는 주황색
+  const rich=t=>t.split(/(\[[^\[\]]+\]|\d+(?:[.,]\d+)*%?)/).map((x,i)=>i%2?span(`color:${x[0]==='['?C:N};font-weight:bold;`,esc(x)):esc(x)).join('');
+  const body=t=>div('margin-top:8px;color:#D9DCE4;font-size:14px;line-height:1.75;',t.split(/\n+|(?<=다\.)\s+/).filter(Boolean).map(l=>div('margin:0 0 5px 0;',rich(l))).join(''));
+  const head=t=>div(`margin:36px 0 10px 0;color:${C};font-size:21px;font-weight:bold;`,esc(t));
+  const card=(name,text,{pre='',meta=''}={})=>div('margin:0 0 8px 0;background:#1C1F28;padding:14px 16px 11px 16px;',
+    div(`color:${W};font-size:16px;font-weight:bold;line-height:1.5;`,(pre?span(`color:${C};margin-right:8px;`,esc(pre))+' ':'')+esc(name))+(meta?div(`color:${D};font-size:12px;line-height:1.6;margin-top:2px;`,esc(meta)):'')+body(text));
+  // 3칸씩 박스로 나눈다. 32% x 3 + 여백 2% x 2 = 100%
+  const cells=t=>div('font-size:0;',t.split(' / ').filter(Boolean).map((x,n)=>{const k=x.lastIndexOf(' ');return div(`display:inline-block;box-sizing:border-box;width:32%;margin:0 ${n%3<2?'2%':'0'} 8px 0;padding:11px 4px 10px 4px;text-align:center;background:#1C1F28;border:1px solid #363C4B;vertical-align:top;`,div(`color:${D};font-size:12px;line-height:1.4;white-space:nowrap;`,esc(x.slice(0,k).replace(/ 속성 피해 증가$/,' 피해')))+div(`color:${W};font-size:19px;font-weight:bold;line-height:1.4;margin-top:2px;`,esc(x.slice(k+1))))}).join(''));
+  let h=div(`background:${C};color:#13151C;padding:24px 20px 20px 20px;`,div('font-size:36px;font-weight:bold;line-height:1.2;',esc(head0.name))+div('font-size:15px;font-weight:bold;margin-top:6px;',esc(head0.tags.filter(Boolean).join(' · '))));
+  const main=secs.map(s=>head(s.title)+s.cards.map(i=>s.title==='스탯'?(i.text?div(`color:${C};font-size:13px;font-weight:bold;margin:14px 0 8px 0;`,esc(i.name))+cells(i.text):''):card(i.name,i.text,i)).join('')).join('');
+  h+=div('padding:0 4px;',main+(head0.foot?div(`margin-top:26px;color:${D};font-size:12px;`,esc(head0.foot)):''));
+  return div("max-width:760px;margin:0 auto;background:#13151C;padding:12px 12px 20px 12px;word-break:keep-all;overflow-wrap:anywhere;font-family:'NanumGothic','Nanum Gothic','나눔고딕','Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;",h);
+}
+function template(id,c,now,el){
+  return postHTML({name:nameOf(id),tags:[c.rarity.slice(-1)+'성',el[0],PATH[c.base_type],txt(c.chara_info?.camp)],foot:`데이터 ${man.latest} · 출처 hsr.nanoka.cc`},
+    now.map(s=>({title:s.title,cards:s.items.map(i=>{
+      const e=s.title==='성혼'&&i.name.match(/^E(\d) (.*)$/s);
+      return {name:e?e[2]:i.name,text:i.text,pre:e?e[1]+'돌':i.group||'',meta:i.rows?[i.lv?'Lv.'+i.lv:'',...i.rows.map(([k,v])=>k==='유형'?v:`${k==='전투 스킬 포인트'?'SP':k} ${v}`)].filter(Boolean).join(' · '):''};
+    })})),el[1]);
+}
+// ---- 붙여넣기: 복사한 페이지 글 → 고칠 수 있는 정리본 → 템플릿 ----
+const TYPES=['일반 공격','전투 스킬','필살기','특성','비술','환락 스킬','고유 행적','기억 정령 스킬','기억 정령 특성','전투 지원 스킬'];
+const TERMS=new Set(['추가 공격','행동 게이지 증가','행동 게이지 감소','저항 관통','보너스 턴','버프 효과','디버프 효과','디버프 상태','제어류 디버프 상태','약점 격파 상태','전투 불능 상태','지속 피해','추가 피해']);
+const NOISE=/^(스킬 표 표시|간편 설명|상세 설명|초기화|from|to|레벨|스킬|행적|총 스탯 보너스|버전 비교|이전|이후|advertisement|-)$/i;
+const EID=/^(?:(?:E|성혼\s*|제)\s*[1-6](?:\s*(?:성혼|단계))?|[1-6]\s*(?:돌|성혼|단계))$/i;
+const isNum=t=>/^[\d\s.,%+\-~/>→x×]+$/.test(t);
+const isDesc=t=>t.length>=40||(t.length>=12&&/다(?:[.)]?$|[.,(]\s*\S)/.test(t))||(t.length>=9&&/[^ ].*:$/.test(t))||/레벨\s*\+\s*\d/.test(t);
+function organize(raw){
+  const L=raw.replace(/\r/g,'').split('\n').map(t=>t.replace(/[\u200b\u00a0]/g,' ').trim()).filter(Boolean);
+  const elems=Object.values(ELEM).map(e=>e[0]),paths=Object.values(PATH),tags=new Set(Object.values(TAG));
+  const firstOf=a=>L.find(t=>a.includes(t))||'';
+  const star=L.findIndex(t=>/^★+$/.test(t)),stars=star<0?0:L.slice(star).findIndex(t=>!/^★+$/.test(t));
+  const rar=L.map(t=>t.match(/^([45])\s*(?:성|★)$/)?.[1]).find(Boolean)||(star>=0?String(Math.max(L[star].length,stars)):'');
+  const known=chars?Object.keys(chars).map(nameOf):[];
+  const name=(star>0&&L[star-1])||L.find(t=>known.includes(t))||L.find(t=>t.length<20&&!isNum(t))||'캐릭터 이름';
+  const ci=L.findIndex(t=>/^진영\s*:?$/.test(t)),camp=ci>=0?L[ci+1]||'':'';
+  const S1={HP:/^(?:기초|기본)?\s*HP$/i,'공격력':/^(?:기초|기본)?\s*공격력$/,'방어력':/^(?:기초|기본)?\s*방어력$/,'속도':/^(?:기초|기본)?\s*속도$/,'도발':/^도발(?:\s*수치)?$/,'에너지':/^(?:최대 에너지|에너지 최대치|에너지|에너지 한도)$/};
+  const stats={},secs=new Map(),add=(t,i)=>{if(!secs.has(t))secs.set(t,[]);secs.get(t).push(i);return i};
+  let sec='',type='',names=[],meta=[],eid=0,last=null,open=false;
+  for(let n=0;n<L.length;n++){
+    const t=L[n],nx=L[n+1]||'';
+    if(!last){ // 첫 스킬이 나오기 전의 이름-숫자 쌍만 스탯으로 본다
+      const same=t.match(/^(.*?)[\s:]+([\d,.]+)$/),k=Object.keys(S1).find(k=>S1[k].test(t)||same&&S1[k].test(same[1].trim()));
+      if(k&&!stats[k]){if(S1[k].test(t)&&/^[\d,.]+$/.test(nx)){stats[k]=nx;n++;continue}if(same&&!S1[k].test(t)){stats[k]=same[2];continue}}
+    }
+    if(/^추천/.test(t)||/^(스토리|캐릭터 스토리|음성|보이스|돌파 소재|스킬 소재|갤러리|개요)$/.test(t)){sec='';open=false;names=[];meta=[];continue}
+    // '…합니다'처럼 문장꼴인 스킬 이름: 종류 바로 다음 줄이거나 바로 뒤에 유형이 오면 이름으로 본다
+    const title=t.length<30&&!/[.:]/.test(t)&&!/레벨\s*\+/.test(t)&&!names.length&&(TYPES.includes(L[n-1])||tags.has(nx)||EID.test(nx)||EID.test(L[n-1]||''));
+    if(sec&&isDesc(t)&&!title){
+      if(open&&last){last.text+='\n'+t;continue}
+      const nm=names[names.length-1]||'';
+      if(TERMS.has(nm)){names=[];meta=[];open=false;last=last||null;while(L[n+1]&&isDesc(L[n+1]))n++;continue}
+      if((!nm||nm===last?.name)&&last){names=[];meta=[];last.text+='\n'+t;open=true;continue}
+      if(sec==='성혼')eid=eid||secs.get('성혼')?.length+1||1;
+      last=add(sec,{pre:sec==='스킬'?type:sec==='성혼'?eid+'돌':'',name:nm.replace(/\|/g,'｜')||'이름 없음',meta:[...new Set(meta)].join(' · '),text:t});
+      names=[];meta=[];eid=0;open=true;continue;
+    }
+    open=false;
+    const ty=TYPES.find(x=>t===x||(t.length<40&&(t.startsWith(x+':')||t.startsWith(x+' ·')||t.startsWith(x+' |'))));
+    if(ty){sec=/^기억 정령/.test(ty)?'기억 정령':'스킬';type=ty;names=[];meta=[];const rest=t.slice(ty.length).replace(/^[\s:·|]+/,'');if(rest)names.push(rest);continue}
+    if(/^(추가 능력|보너스 능력)(\s*\d)?$/.test(t)){if(!/\d$/.test(t))names=[];meta=[];sec='추가 능력';continue}
+    if(/^성혼$/.test(t)){sec='성혼';names=[];meta=[];continue}
+    const e=t.match(/^(?:E|성혼\s*|제)\s*([1-6])(?:\s*(?:성혼|단계))?(?:[\s:.·-]+(.+))?$/i)||t.match(/^([1-6])\s*(?:돌|성혼|단계)(?:[\s:.·-]+(.+))?$/);
+    if(e){sec='성혼';eid=+e[1];if(e[2])names.push(e[2]);continue}
+    const lab=t.match(/^(에너지(?: 회복)?|인성|강인도(?: 피해)?|강인성(?: 피해)?|SP(?: 변화)?|전투 스킬 포인트)\s*:?\s*([+\-]?\d.*)?$/);
+    if(lab){
+      const k=/^에너지/.test(lab[1])?'에너지':/^(SP|전투)/.test(lab[1])?'SP':'강인도 피해';let v=lab[2];
+      if(!v&&(nx==='-'||/\d/.test(nx)&&nx.length<40)){v=nx;n++}
+      if(v&&v!=='-'){v=k+' '+v.replace(/단일 공격/g,'단일').replace(/범위 공격/g,'범위').replace(/:/g,'').replace(/ \/ /g,'·');if(names.length||!last)meta.push(v);else last.meta=[last.meta,v].filter(Boolean).join(' · ')}
+      continue;
+    }
+    const lv=t.match(/^(?:Lv\.?|레벨)\s*(\d+)$/i);
+    if(lv){meta.push('Lv.'+lv[1]);continue}
+    if(tags.has(t)){meta.push(t);continue}
+    if(isNum(t)||NOISE.test(t)||t.length>=40)continue;
+    names.push(t);
+  }
+  const st=Object.entries(stats).map(([k,v])=>k+' '+v).join(' / ');
+  const src=/nanoka/i.test(raw)?'nanoka':'Gachabase';
+  const out=[`# ${[name,rar&&rar+'성',firstOf(elems),firstOf(paths),camp].filter(Boolean).join(' | ')}`];
+  if(st)out.push('','## 스탯','### 기초 스탯',st);
+  for(const t of ['스킬','기억 정령','추가 능력','성혼'])if(secs.has(t)){out.push('','## '+t);for(const i of secs.get(t))out.push(`### ${i.pre||i.meta?[i.pre,i.name,i.meta].join(' | ').replace(/ \| $/,''):i.name}`,i.text,'')}
+  out.push('@ 출처 '+src);
+  return {md:out.join('\n').replace(/\n{3,}/g,'\n\n'),count:[...secs.values()].reduce((a,b)=>a+b.length,0)};
+}
+function parseMd(md){
+  const head={name:'캐릭터 이름',tags:[],foot:''},secs=[];let s=null,c=null;
+  for(const l of md.split('\n')){
+    const t=l.trim();
+    if(t.startsWith('### ')){if(!s)secs.push(s={title:'스킬',cards:[]});const p=t.slice(4).split('|').map(x=>x.trim());s.cards.push(c=p.length>1?{pre:p[0],name:p[1],meta:p.slice(2).join(' · '),text:''}:{name:p[0],text:''})}
+    else if(t.startsWith('## ')){secs.push(s={title:t.slice(3).trim(),cards:[]});c=null}
+    else if(t.startsWith('# ')){const p=t.slice(2).split('|').map(x=>x.trim());head.name=p[0];head.tags=p.slice(1)}
+    else if(t.startsWith('@'))head.foot=t.slice(1).trim();
+    else if(t&&c)c.text+=(c.text?'\n':'')+t;
+  }
+  return {head,secs:secs.filter(x=>x.cards.length)};
+}
+function pasteView(){
+  ++token;cur=null;if(man)list();
+  document.documentElement.style.setProperty('--el','#8fb8d8');
+  $('main').innerHTML=`<div class="hero"><div><h2>붙여넣기 정리</h2><p>캐릭터 페이지를 한국어로 열고 Ctrl+A, Ctrl+C로 복사해 아래 칸에 붙여넣으세요.</p></div></div>
+  <section><h3><label for="raw">복사한 글</label></h3><textarea id="raw" rows="7" placeholder="여기에 Ctrl+V"></textarea><p id="pmsg" class="note" role="status"></p></section>
+  <section><h3><label for="md">정리본 (직접 고칠 수 있어요)</label></h3><p class="note"># 이름 | 등급 | 속성 | 운명의 길 | 진영, ## 칸 제목, ### 종류 | 이름 | 부가 정보, 그 아래 줄은 설명, @ 맨 아래 출처</p><textarea id="md" rows="14" spellcheck="false"></textarea></section>
+  <div class="tools"><button id="pHtml">템플릿 HTML 복사</button><button id="pRich">템플릿 서식 복사</button><button id="pText">텍스트 복사</button><button id="pClear">비우기</button></div><div id="tpl"></div>`;
+  const md=$('md');let html='';
+  const draw=()=>{store.set('paste-md',md.value);const has=!!md.value.trim();
+    if(has){const {head,secs}=parseMd(md.value),el=Object.values(ELEM).find(e=>head.tags.includes(e[0]));html=postHTML(head,secs,el?.[1]||'#8fb8d8')}else html='';
+    $('tpl').innerHTML=html;for(const b of ['pHtml','pRich','pText'])$(b).disabled=!has};
+  $('raw').oninput=()=>{const v=$('raw').value;if(!v.trim())return;const o=organize(v);md.value=o.md;
+    $('pmsg').textContent=o.count?`스킬·추가 능력·성혼 ${o.count}개를 찾았어요. 빠지거나 잘못 나뉜 곳은 아래 정리본에서 고쳐 주세요.`:'스킬을 찾지 못했어요. 페이지가 한국어인지 확인하거나 아래 정리본에 직접 써 주세요.';draw()};
+  md.oninput=draw;
+  $('pHtml').onclick=e=>copyText(e.target,html);
+  $('pRich').onclick=e=>copyText(e.target,md.value,html);
+  $('pText').onclick=e=>copyText(e.target,md.value);
+  $('pClear').onclick=()=>{$('raw').value=md.value='';$('pmsg').textContent='';draw();$('raw').focus()};
+  md.value=store.get('paste-md')||'';draw();$('raw').focus();
+}
+async function copyText(b,text,html){
+  const was=b.dataset.t||=b.textContent;let ok=true;
+  try{html?await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]):await navigator.clipboard.writeText(text)}
+  catch{ // 파일로 열었거나 권한이 없을 때
+    const f=e=>{e.preventDefault();e.clipboardData.setData('text/plain',text);if(html)e.clipboardData.setData('text/html',html)};
+    document.addEventListener('copy',f);ok=document.execCommand('copy');document.removeEventListener('copy',f)}
+  b.textContent=ok?'복사했어요':'복사 실패';setTimeout(()=>b.textContent=was,1800);
+}
+const flat=ss=>new Map((ss||[]).flatMap(s=>s.items.map(i=>[String(i.id),{...i,sec:s.title}])));
+function itemHTML(i,old){
+  let tag='',body=paint(i.text);
+  if(old){const o=old.get(String(i.id));
+    if(!o)tag='<span class="tag">신규</span>';
+    else if(o.text!==i.text){tag='<span class="tag">변경</span>';body=diff(o.text,i.text)}}
+  return `<div class="item ${i.icon?'':'noicon'}">${i.icon?`<img src="${esc(i.icon)}" alt="" loading="lazy">`:''}<div><h4>${esc(i.name)}${i.meta?`<span>${esc(i.meta)}</span>`:''} ${tag}</h4><p>${body}</p></div></div>`;
+}
+const secHTML=(s,old)=>`<section><h3>${esc(s.title)}</h3>${s.items.map(i=>itemHTML(i,old)).join('')}</section>`;
+const removed=(old,now)=>[...old.values()].filter(o=>!now.has(String(o.id)));
+const fail=e=>`<p class="err">데이터를 불러오지 못했어요 (${esc(e.message)}). 인터넷 연결을 확인하고 「지금 확인」을 눌러 주세요.</p>`;
+
+function list(){
+  const q=$('q').value.trim().toLowerCase(),nw=new Set((man.new?.character||[]).map(String));
+  const row=id=>{const c=chars[id];return `<button class="ch" data-id="${esc(id)}" aria-current="${id===cur}"><img src="${A}avatarroundicon/${esc(id)}.webp" alt="" loading="lazy"><span>${esc(nameOf(id))}<small>${ELEM[c.damageType]?.[0]||''} · ${PATH[c.baseType]||''}</small></span></button>`};
+  const ids=Object.keys(chars).filter(id=>!q||(nameOf(id)+' '+chars[id].en).toLowerCase().includes(q));
+  const a=ids.filter(i=>nw.has(i)),b=ids.filter(i=>!nw.has(i)).sort((x,y)=>(chars[y].release||0)-(chars[x].release||0));
+  $('list').innerHTML=(a.length?`<h2>신규</h2>${a.map(row).join('')}`:'')+(b.length?`<h2>전체</h2>${b.map(row).join('')}`:'')+(ids.length?'':'<p class="note">검색 결과가 없어요.</p>');
+}
+async function show(id){
+  const t=++token;cur=id;list();
+  const main=$('main'),c0=chars[id],el=ELEM[c0.damageType]||['','#8fb8d8'];
+  document.documentElement.style.setProperty('--el',el[1]);
+  main.innerHTML='<p class="note">정리하는 중…</p>';
+  try{
+    const c=await V(man.latest,'ko/character/'+id);
+    if(!c)throw Error('이 버전에 캐릭터 데이터가 없음');
+    const hasE=Object.keys(c.enhanced||{}).length>0;
+    const load=async(v,d)=>[...kit(d,useEnh),...await gear(v,d)];
+    const oc=cmp?await V(cmp,'ko/character/'+id):null;
+    const [now,prev]=await Promise.all([load(man.latest,c),oc?load(cmp,oc):null]);
+    if(t!==token)return;
+    const old=prev&&flat(prev),nm=flat(now),gone=old?removed(old,nm):[];
+    const n=old?[...nm.values()].filter(i=>old.get(String(i.id))?.text!==i.text).length+gone.length:0;
+    const isNew=(man.new?.character||[]).map(String).includes(id);
+    const gb=isNew?`https://hsr.gachabase.net/characters/${id}/${encodeURIComponent(c0.en.toLowerCase().replace(/[^a-z0-9]+/g,'-'))}/beta?lang=ko`:'https://hsr.gachabase.net/characters/beta?lang=ko';
+    const team=(c.teams||[])[0],terms=new Map();
+    for(const i of nm.values())for(const x of Object.values(i.extra||{}))terms.set(txt(x.name),txt(x.desc,x.param));
+    const post=now.filter(s=>!s.title.startsWith('추천')); // 복사용 글에는 추천 세팅을 넣지 않는다
+    const tpl=template(id,c,post,el);
+    main.innerHTML=`<div class="hero"><img src="${A}avatarroundicon/${esc(id)}.webp" alt=""><div><h2>${esc(nameOf(id))}</h2><p>${c.rarity.slice(-1)}성 · ${el[0]} · ${PATH[c.base_type]||''} · 데이터 ${esc(man.latest)}</p></div></div>
+    <div class="tools"><button id="tplBtn" aria-pressed="${tplOn}">${tplOn?'원래 화면':'템플릿 보기'}</button><button id="copyHtml">템플릿 HTML 복사</button><button id="copyRich">템플릿 서식 복사</button><button id="copy">텍스트 복사</button>
+    <label>비교 <select id="cmp"><option value="">안 함</option>${man.available.filter(v=>v!==man.latest).reverse().map(v=>`<option ${v===cmp?'selected':''}>${esc(v)}</option>`).join('')}</select></label>
+    <label>광추 중첩 <select id="sup">${[1,2,3,4,5].map(x=>`<option ${x===sup?'selected':''}>${x}</option>`).join('')}</select></label>
+    ${hasE?`<label><input type="checkbox" id="enh" ${useEnh?'checked':''}> 강화된 키트</label>`:''}
+    <a href="https://hsr.nanoka.cc/character/${esc(id)}" target="_blank" rel="noreferrer">nanoka</a><a href="${esc(gb)}" target="_blank" rel="noreferrer">Gachabase</a></div>
+    <div id="tpl" ${tplOn?'':'hidden'}>${tpl}</div><div id="plain" ${tplOn?'hidden':''}>
+    <p class="note">${cmp?(oc?(n?`${esc(cmp)}에서 ${n}곳이 바뀌었어요. 초록은 추가, 빨간 취소선은 삭제된 내용이에요.`:`${esc(cmp)}과 비교해 바뀐 내용이 없어요.`):`${esc(cmp)}에는 없던 캐릭터예요.`):''}</p>
+    ${now.map(s=>secHTML(s,old)).join('')}
+    ${gone.length?secHTML({title:'삭제된 항목',items:gone.map(g=>({...g,meta:g.sec}))}):''}
+    ${team?`<section><h3>추천 파티</h3><p>${esc([team.avatar_id,...team.member_list].map(x=>nameOf(String(x))).join(' + '))}</p></section>`:''}
+    ${terms.size?`<details><summary>용어 설명 ${terms.size}개</summary>${[...terms].map(([a,b])=>`<p><b>${esc(a)}</b>: ${esc(b)}</p>`).join('')}</details>`:''}</div>`;
+    lastCopy=`# ${nameOf(id)} (${c.rarity.slice(-1)}성 ${el[0]} ${PATH[c.base_type]||''}, ${man.latest})\n\n`+post.map(s=>`## ${s.title}\n`+s.items.map(i=>`**${i.name}**${i.meta?` (${i.meta})`:''}\n${i.text}`).join('\n\n')).join('\n\n')+`\n\n출처: https://hsr.nanoka.cc/character/${id}`;
+    $('copy').onclick=e=>copyText(e.target,lastCopy);
+    $('copyHtml').onclick=e=>copyText(e.target,tpl);
+    $('copyRich').onclick=e=>copyText(e.target,lastCopy,tpl);
+    $('tplBtn').onclick=e=>{tplOn=!tplOn;$('tpl').hidden=!tplOn;$('plain').hidden=tplOn;e.target.textContent=tplOn?'원래 화면':'템플릿 보기';e.target.setAttribute('aria-pressed',tplOn)};
+    $('cmp').onchange=e=>{cmp=e.target.value;show(id)};
+    $('sup').onchange=e=>{sup=+e.target.value;show(id)};
+    if(hasE)$('enh').onchange=e=>{useEnh=e.target.checked;show(id)};
+  }catch(e){if(t===token)main.innerHTML=fail(e)}
+}
+// 전체 캐릭터 키트와 유물 세트 비교 + 신규 광추
+async function scan(){
+  const base=cmp||prevVer();if(!base)return;
+  const t=++token;cur=null;list();
+  const main=$('main'),ids=Object.keys(chars),hit=[],bad=[];let done=0,next=0;
+  const prog=()=>{if(t===token)main.innerHTML=`<p class="note">${esc(base)} → ${esc(man.latest)} 비교 중… ${done}/${ids.length}</p>`};prog();
+  await Promise.all(Array.from({length:6},async()=>{
+    while(next<ids.length&&t===token){const id=ids[next++];
+      try{const [a,b]=await Promise.all([V(base,'ko/character/'+id),V(man.latest,'ko/character/'+id)]);
+        if(b&&!a)hit.push({id,isNew:true});
+        else if(b){const f=e=>{const o=flat(kit(a,e)),n=flat(kit(b,e));return {o,ch:[...n.values()].filter(i=>o.get(String(i.id))?.text!==i.text),gone:removed(o,n)}};
+          const r=[f(false),...(Object.keys(b.enhanced||{}).length?[f(true)]:[])],o=new Map(r.flatMap(x=>[...x.o])),ch=[...new Map(r.flatMap(x=>x.ch).map(i=>[i.id,i])).values()],gone=[...new Map(r.flatMap(x=>x.gone).map(i=>[i.id,i])).values()];
+          if(ch.length||gone.length)hit.push({id,o,ch,gone})}
+      }catch{bad.push(id)}
+      done++;prog()}}));
+  if(t!==token)return;
+  try{
+    const lcs=(await Promise.all((man.new?.lightcone||[]).map(async i=>{const l=await V(man.latest,'ko/lightcone/'+i);return l&&lcItem(String(i),l,-1)}))).filter(Boolean);
+    const [ra,rb]=await Promise.all([V(base,'relicset'),V(man.latest,'relicset')]);
+    const o=new Map(Object.entries(ra||{}).map(([i,r])=>['set'+i,setItem(i,r)])),ch=Object.entries(rb||{}).map(([i,r])=>setItem(i,r)).filter(i=>o.get(i.id)?.text!==i.text);
+    if(t!==token)return;
+    hit.sort((a,b)=>ids.indexOf(b.id)-ids.indexOf(a.id));
+    main.innerHTML=`<div class="hero"><div><h2>${esc(base)} → ${esc(man.latest)} 변경점</h2><p>캐릭터 ${hit.length}명, 유물 세트 ${ch.length}개 (스토리·음성은 제외)</p></div></div>
+    ${bad.length?`<p class="err">${bad.length}명은 불러오지 못해 비교에서 빠졌어요: ${esc(bad.map(nameOf).join(', '))}</p>`:''}
+    ${hit.map(h=>`<section><h3>${esc(nameOf(h.id))}</h3><button data-id="${esc(h.id)}">키트 전체 보기</button>${h.isNew?'<p>이번에 추가된 캐릭터예요.</p>':h.ch.map(i=>itemHTML(i,h.o)).join('')+h.gone.map(i=>itemHTML({...i,meta:'삭제됨'})).join('')}</section>`).join('')||'<p>바뀐 캐릭터 키트가 없어요.</p>'}
+    ${lcs.length?secHTML({title:'신규 광추',items:lcs}):''}
+    ${ch.length?secHTML({title:'유물 세트',items:ch},o):''}`;
+  }catch(e){if(t===token)main.innerHTML=fail(e)}
+}
+const prevVer=()=>{const a=man.available.filter(v=>v!==man.latest);return a[a.length-1]||''};
+async function check(first){
+  try{
+    const m=(await getJ(S+'/manifest.json',true))?.hsr;if(!m)throw Error('버전 정보 없음');
+    const seen=store.get('hsr-seen'),changed=!man||m.latest!==man.latest||JSON.stringify(m.new)!==JSON.stringify(man.new);
+    if(changed){
+      const c=await V(m.latest,'character');if(!c)throw Error('캐릭터 목록 없음');
+      const was=man?.latest||seen;man=m;chars=c;
+      cmp=was&&was!==m.latest&&m.available.includes(was)?was:prevVer();
+      if(was&&was!==m.latest){
+        $('banner').hidden=false;document.title='● '+m.latest+' 업데이트';
+        $('banner').innerHTML=`<b>새 데이터 ${esc(m.latest)}</b> 마지막으로 본 버전은 ${esc(was)}이에요. 신규 캐릭터: ${esc((m.new?.character||[]).map(i=>nameOf(String(i))).join(', ')||'없음')} <button id="ok">확인</button>`;
+        $('ok').onclick=()=>{$('banner').hidden=true;document.title='3D anime style game'};
+      }
+      store.set('hsr-seen',m.latest);list();
+      if(first||cur){const id=cur&&chars[cur]&&!first?cur:String((m.new?.character||[]).find(i=>chars[i])??Object.keys(chars).pop());show(id)}
+    }
+    $('status').textContent=`최신 ${m.latest} / 라이브 ${m.live} · ${new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})} 확인 · 5분마다 자동 확인`;
+  }catch(e){$('status').textContent='확인 실패: '+e.message;if(!man)$('main').innerHTML=fail(e)}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b){show(b.dataset.id);scrollTo(0,0)}});
+document.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.style.visibility='hidden'},true);
+$('q').oninput=()=>man&&list();
+$('refresh').onclick=()=>check(!man);
+$('paste').onclick=pasteView;
+$('scan').onclick=()=>man&&scan();
+check(true);setInterval(()=>check(!man),POLL);
+</script>
+</body>
+</html>
